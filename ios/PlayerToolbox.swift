@@ -237,8 +237,15 @@ private struct SystemPlayerScreen: View {
         .background(Color.black.ignoresSafeArea())
         .onAppear {
             MZHDiag.report("PLAY 改用系统播放器 · \(url.lastPathComponent)")
+            player.automaticallyWaitsToMinimizeStalling = true
             player.replaceCurrentItem(with: AVPlayerItem(url: url))
             player.play()
+            // HEVC/HDR 首次起播偶尔要再激活一次；只重新 play，
+            // 绝不重建 item（重建会打断解码会话，正是 build 14 的坑）。
+            let p = player
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                if p.timeControlStatus != .playing { p.play() }
+            }
         }
         .onDisappear { player.pause() }
     }
@@ -276,11 +283,17 @@ final class PlayerModel: ObservableObject {
     /// 自定义层连续停滞重建都无效时，通知界面自动切系统播放器
     @Published var needSystemFallback = false
 
-    /// 播放停滞看门狗：ready 不等于「画面真的在动」
+    /// 起播看门狗：只观察、只上报、只切换系统播放器，绝不 replaceCurrentItem。
+    /// build 14 的实锤 bug：periodic 观察者和看门狗共用 lastSeconds，
+    /// HEVC 起播缓冲时播放时间不推进，3 秒就被判成「卡死」并强行重建解码
+    /// 会话，AVPlayerItem 立刻报 -11819。日志里每个视频都是首帧成功后
+    /// 正好 3 秒报「画面停滞 → 加载失败」，11.6MB / 37.9MB 全中。
     private var lastSeconds: Double = -1
+    private var watchdogLastSeconds: Double = -1
     private var stallSeconds: Double = 0
     private var watchdogToken = UUID()
-    private var fallbackRounds = 0
+    private var watchdogStartedAt = Date()
+    private var everProgressed = false
 
     private var itemObservation: NSKeyValueObservation?
     private var timeObservation: NSKeyValueObservation?
@@ -337,7 +350,6 @@ final class PlayerModel: ObservableObject {
         autoRetries = 0
         reportedResult = false
         needSystemFallback = false
-        fallbackRounds = 0
         lastSeconds = -1
         stallSeconds = 0
         diagnosis = ""
@@ -383,6 +395,9 @@ final class PlayerModel: ObservableObject {
             }
         }
         player.replaceCurrentItem(with: item)
+        // 不等 KVO：AVPlayer 会自己等 item ready 再真正起播，
+        // 这是系统播放器默认路径，比手动挑时机更稳。
+        player.play()
 
         // status 的 KVO 偶尔不回来；播放时间真的在走就说明画面已经出来了。
         if periodic == nil {
@@ -411,8 +426,8 @@ final class PlayerModel: ObservableObject {
         // build 13 的实锤 bug：periodic observer 也会调 markReady，
         // 但只有 KVO readyToPlay 分支才 player.play()。KVO 没回来时
         // 画面出来了却永远不播 —— 用户截图那张「静止的演唱会」就是它。
-        if player.rate < 0.01 { player.play() }
-        playing = true
+        if player.timeControlStatus != .playing { player.play() }
+        playing = player.timeControlStatus == .playing
         if !reportedResult {
             reportedResult = true
             MZHDiag.report("PLAY 首帧成功 · \(asset.url.lastPathComponent)")
@@ -428,10 +443,17 @@ final class PlayerModel: ObservableObject {
             reportedResult = true
             MZHDiag.report("PLAY 加载失败 · \(asset.url.lastPathComponent) · \(msg)")
         }
+        // 别让用户对着错误卡手点「系统播放器」：直接换系统渲染层，
+        // 它自带完整 HEVC/HDR 解码路径，是照片 App 能播的那条路。
+        if !needSystemFallback {
+            MZHDiag.report("PLAY 失败自动切系统播放器 · \(asset.url.lastPathComponent)")
+            needSystemFallback = true
+        }
     }
 
     /// 超时 / 解码失败：清空旧解码会话，用纯 URL item 自动重建，最多 2 次。
     private func autoRecover() {
+        guard !needSystemFallback else { return }   // 已交给系统播放器，别再动底层 item
         guard autoRetries < 2 else {
             fail("播放器等待画面超时，已自动重试 2 次")
             return
@@ -450,9 +472,11 @@ final class PlayerModel: ObservableObject {
     private func scheduleTimeout() {
         let token = UUID()
         loadToken = token
-        let wait: Double = autoRetries > 0 ? 8 : 12
+        // 首轮给足 HEVC 起播缓冲时间，别在 12 秒就重建 item 把解码会话打断；
+        // 真起不来时由看门狗在 15 秒直接切系统播放器。
+        let wait: Double = autoRetries > 0 ? 10 : 20
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-            guard let self, self.loadToken == token else { return }
+            guard let self, self.loadToken == token, !self.needSystemFallback else { return }
             switch self.loadState {
             case .loading, .buffering: self.autoRecover()
             default: return
@@ -460,49 +484,52 @@ final class PlayerModel: ObservableObject {
         }
     }
 
-    /// ready 之后画面可能停在首帧不动（HEVC 解码会话 stall）。
-    /// 每秒看一次播放时间，连续 3 秒不推进就重建解码会话，
-    /// 再不行自动切系统播放器，不再让用户对着一张静止画面干等。
+    /// 起播宽限 12 秒：iPhone 拍的 HEVC / HDR 首帧后本来就要准备解码，
+    /// 这段时间播放时间不推进是正常状态，不是卡死。全程只读 currentTime，
+    /// 用独立基准 watchdogLastSeconds（不再和 periodic 抢 lastSeconds），
+    /// 且绝不 replaceCurrentItem —— 打断解码会话就是 -11819 的来源。
     private func startWatchdog() {
         let token = UUID()
         watchdogToken = token
+        watchdogStartedAt = Date()
+        watchdogLastSeconds = -1
+        everProgressed = false
+        stallSeconds = 0
         tickWatchdog(token: token)
     }
 
     private func tickWatchdog(token: UUID) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self, self.watchdogToken == token else { return }
-            if self.loadState == .ready {
-                let s = CMTimeGetSeconds(self.player.currentTime())
-                if s.isFinite, s > self.lastSeconds + 0.01 {
-                    self.lastSeconds = s
-                    self.stallSeconds = 0
-                } else {
-                    self.stallSeconds += 1
-                    if self.stallSeconds >= 3 { self.handleStall() }
-                }
+            defer { self.tickWatchdog(token: token) }
+            switch self.loadState {
+            case .ready, .buffering: break
+            default: return
             }
-            self.tickWatchdog(token: token)
+            let elapsed = Date().timeIntervalSince(self.watchdogStartedAt)
+            guard elapsed > 8 else { return }      // 起播宽限期，不判不停不打断
+            let s = CMTimeGetSeconds(self.player.currentTime())
+            if s.isFinite, s > self.watchdogLastSeconds + 0.01 {
+                self.watchdogLastSeconds = s
+                self.stallSeconds = 0
+                self.everProgressed = true
+                return
+            }
+            self.stallSeconds += 1
+            // 播放过但连续 10 秒不动，或宽限期后 15 秒从没动过 → 换系统播放器
+            let stuck = self.everProgressed ? self.stallSeconds >= 10 : elapsed >= 10
+            if stuck {
+                self.escalateToSystemPlayer(reason: self.everProgressed ? "播放中断" : "起播无画面")
+            }
         }
     }
 
-    private func handleStall() {
-        stallSeconds = 0
-        fallbackRounds += 1
-        MZHDiag.report("PLAY 画面停滞 · 第 \(fallbackRounds) 次自动恢复 · \(asset.url.lastPathComponent)")
-        if fallbackRounds < 2 {
-            forcePlain = true
-            autoRetries = 0
-            reportedResult = false
-            lastSeconds = -1
-            loadState = .loading
-            player.replaceCurrentItem(with: nil)
-            installItem()
-        } else {
-            needSystemFallback = true
-            watchdogToken = UUID()   // 停掉看门狗，交给系统播放器
-            MZHDiag.report("PLAY 自定义层连续停滞 · 自动切系统播放器")
-        }
+    /// 只切换渲染层，不碰 AVPlayerItem、不清解码会话。
+    private func escalateToSystemPlayer(reason: String) {
+        watchdogToken = UUID()
+        guard !needSystemFallback else { return }
+        MZHDiag.report("PLAY \(reason) · 自动切系统播放器 · \(asset.url.lastPathComponent)")
+        needSystemFallback = true
     }
 
     private static func friendlyMessage(_ err: Error?) -> String {
@@ -565,7 +592,6 @@ final class PlayerModel: ObservableObject {
         autoRetries = 0
         reportedResult = false
         needSystemFallback = false
-        fallbackRounds = 0
         lastSeconds = -1
         stallSeconds = 0
         diagnosis = ""
@@ -578,8 +604,8 @@ final class PlayerModel: ObservableObject {
 
     func toggle() {
         if case .failed = loadState { retry(); return }
-        if playing { player.pause() } else { player.play() }
-        playing.toggle()
+        // 用系统真实状态判断，别用本地布尔：缓冲中点一下不该变成暂停。
+        if player.timeControlStatus == .playing { player.pause() } else { player.play() }
     }
 
     func currentTime() -> Double { CMTimeGetSeconds(player.currentTime()) }
@@ -743,7 +769,12 @@ struct PlayerScreen: View {
         }
         .onDisappear { model.player.pause() }
         .onChange(of: model.needSystemFallback) { _, v in
-            if v { showSystemPlayer = true }
+            if v {
+                // 两个 AVPlayer 同时解同一个 HEVC 会抢硬件解码器，
+                // 系统播放器还没起来就先被拖住；先把底层停掉。
+                model.player.pause()
+                showSystemPlayer = true
+            }
         }
         .sheet(item: $tool) { t in
             toolSheet(t)
@@ -771,7 +802,7 @@ struct PlayerScreen: View {
                 .foregroundStyle(MZH.warn)
             Text("播放器没能加载出画面")
                 .font(.subheadline.bold()).foregroundStyle(.white)
-            Text("文件已经写进片仓，不是还在上传；点系统播放器可直接换一条解码路径")
+            Text("文件已完整写进片仓，不是还在上传；已自动切换系统播放器")
                 .font(.caption2).foregroundStyle(MZH.muted)
                 .multilineTextAlignment(.center)
             Text(msg).font(.caption2).foregroundStyle(MZH.muted)
@@ -780,7 +811,7 @@ struct PlayerScreen: View {
                 .font(.caption2.monospacedDigit()).foregroundStyle(MZH.primary)
                 .multilineTextAlignment(.center).lineLimit(3)
             HStack(spacing: 10) {
-                Button("系统播放器") { showSystemPlayer = true }
+                Button("系统播放器") { model.player.pause(); showSystemPlayer = true }
                     .font(.caption.bold()).foregroundStyle(MZH.onPrimary)
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .background(MZH.primary, in: Capsule())
@@ -793,7 +824,7 @@ struct PlayerScreen: View {
                 store.remove(ids: [video.id])
                 dismiss()
             } label: {
-                Text("删除这个副本，重新导入").font(.caption2).foregroundStyle(MZH.warn)
+                Text("从片仓移除").font(.caption2).foregroundStyle(MZH.warn)
             }
         }
         .padding(18).frame(maxWidth: 310)
