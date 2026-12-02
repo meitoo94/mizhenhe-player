@@ -83,7 +83,7 @@ jobs:
         run: |
           set -euo pipefail
           # xcconfig 里 "//" 会被当注释，用 /$()/ 还原双斜杠。
-          URL="${MZH_CONFIG_BASE_URL:-https:/\$()/app.kqi.ink/mzh}"
+          URL="${MZH_CONFIG_BASE_URL:-https:/\$()/stat.kqi.ink/mzh}"
           for f in xcode/Config-Debug.xcconfig xcode/Config-Release.xcconfig; do
             sed -i '' "s|^MZH_TEAM_ID = .*|MZH_TEAM_ID = $MZH_TEAM_ID|" "$f"
             sed -i '' "s|^MZH_BUNDLE_ID = .*|MZH_BUNDLE_ID = $MZH_BUNDLE_ID|" "$f"
@@ -162,4 +162,4 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           echo "python deploy/release_ipa.py --deploy" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          echo "完成后打开 https://app.kqi.ink/mzh/download 用 iPhone 扫码安装。" >> "$GITHUB_STEP_SUMMARY"
+          echo "完成后打开 https://stat.kqi.ink/mzh/download 用 iPhone 扫码安装。" >> "$GITHUB_STEP_SUMMARY"

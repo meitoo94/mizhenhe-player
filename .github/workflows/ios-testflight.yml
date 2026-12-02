@@ -4,8 +4,8 @@
 #
 # 前置 secrets（仓库 Settings > Secrets and variables > Actions）：
 #   MZH_TEAM_ID, MZH_BUNDLE_ID（另需 ASC 三项，见下）
-#   MZH_CONFIG_BASE_URL（可选；不填就用仓库里已写好的 https:/$()/app.kqi.ink/mzh，
-#     必须连 /mzh 子路径一起填：https:/$()/app.kqi.ink/mzh）
+#   MZH_CONFIG_BASE_URL（可选；不填就用仓库里已写好的 https:/$()/stat.kqi.ink/mzh，
+#     必须连 /mzh 子路径一起填：https:/$()/stat.kqi.ink/mzh）
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_P8_BASE64（.p8 的 base64）
 #   CERT_P12_BASE64, CERT_PASSWORD（Apple Distribution 证书）
 #   PROFILE_BASE64, PROFILE_UUID（App Store 描述文件）
@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           # xcconfig 里 "//" 会被当注释，用 /$()/ 还原双斜杠。
           # 默认值必须带 /mzh 子路径，否则 App 会打到域名根、拿不到 /v1/config。
-          URL="${MZH_CONFIG_BASE_URL:-https:/\$()/app.kqi.ink/mzh}"
+          URL="${MZH_CONFIG_BASE_URL:-https:/\$()/stat.kqi.ink/mzh}"
           for f in xcode/Config-Debug.xcconfig xcode/Config-Release.xcconfig; do
             sed -i '' "s|^MZH_TEAM_ID = .*|MZH_TEAM_ID = $MZH_TEAM_ID|" "$f"
             sed -i '' "s|^MZH_BUNDLE_ID = .*|MZH_BUNDLE_ID = $MZH_BUNDLE_ID|" "$f"

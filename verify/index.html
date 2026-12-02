@@ -133,7 +133,7 @@
     <h2><span class="n">2</span>米帧盒VIP套餐：后台栏目 ↔ 两端下发</h2>
     <p class="hint">下面这张表就是 <b>Yii2「米帧盒VIP套餐」栏目当前保存的档位</b>。改名称 / 折扣价 / 划线价 / 上下架 / 排序后点保存，回到本页刷新，H5 与原生 App 会同时变，不用重新出包、不用改「浏览器VIP套餐」。</p>
     <div class="row">
-      <a id="vipAdminLink" class="biglink" target="_blank" rel="noopener" href="https://app.kqi.ink/site/vip/index?scope=mizhenhe">打开「米帧盒VIP套餐」栏目 ↗</a>
+      <a id="vipAdminLink" class="biglink" target="_blank" rel="noopener" href="https://stat.kqi.ink/site/vip/index?scope=mizhenhe">打开「米帧盒VIP套餐」栏目 ↗</a>
       <button id="btnCompare" class="ghost">读取后台栏目并对比两端</button>
       <span class="pill" id="cmpState">未读取</span>
     </div>
@@ -193,13 +193,13 @@
        <b>服务端绑定优先于 App 本地缓存的渠道号</b>。在这里把当前出口 IP 绑到 <code>mzhtest</code>，重启 App 就会变成该渠道形态。</p>
     <div class="warn" style="margin:0 0 14px;border-left-color:var(--primary);background:rgba(53,224,200,.07);color:#C6F3EA;line-height:1.9">
       <b style="color:var(--primary)">两个码用途不同，别扫错：</b><br>
-      <b>① 渠道绑定码</b>（左，就是截图里那个）= <code>https://app.kqi.ink/mzh/verify</code>。
+      <b>① 渠道绑定码</b>（左，就是截图里那个）= <code>https://stat.kqi.ink/mzh/verify</code>。
       它只是<b>用手机打开本页</b>，好让服务器记下手机的出口 IP；<b>扫了不会安装任何 App</b>。微信扫一扫、iPhone 相机、浏览器扫码都能打开。<br>
-      <b>② 安装二维码</b>（右，绿色框）= <code>https://app.kqi.ink/mzh/download?install=1</code>。
+      <b>② 安装二维码</b>（右，绿色框）= <code>https://stat.kqi.ink/mzh/download?install=1</code>。
       用 <b>iPhone 自带相机</b>扫 → 点顶部横幅在 <b>Safari</b> 打开 → 自动弹「安装」。
       微信扫也能识别，但必须点右上角「…」→ <b>在 Safari 中打开</b>，微信内置浏览器不会弹安装。<br>
       没装 App 就先扫 ②；装好了再扫 ① 绑定渠道。
-      <a class="biglink" style="margin-top:8px" href="https://app.kqi.ink/mzh/download?install=1" target="_blank" rel="noopener">直接打开安装页 ↗</a>
+      <a class="biglink" style="margin-top:8px" href="https://stat.kqi.ink/mzh/download?install=1" target="_blank" rel="noopener">直接打开安装页 ↗</a>
     </div>
     <div class="two wide" style="margin-bottom:14px">
       <div class="qrpair">
@@ -280,7 +280,7 @@
 const BASE = window.MZH_BASE || "";
 const QR = window.MZH_QR || {};
 const TEST_CHS = window.MZH_TEST_CHANNELS || ["mzhtest"];
-const VIP_ADMIN = window.MZH_VIP_ADMIN || "https://app.kqi.ink/site/vip/index?scope=mizhenhe";
+const VIP_ADMIN = window.MZH_VIP_ADMIN || "https://stat.kqi.ink/site/vip/index?scope=mizhenhe";
 const API = p => BASE + p;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,

@@ -21,7 +21,7 @@ struct ChannelSwitchApp: App {
         #endif
         if let v = Bundle.main.object(forInfoDictionaryKey: "ConfigBaseURL") as? String,
            !v.isEmpty, !v.hasPrefix("$(") { return v }
-        return "https://config.yourdomain.com"
+        return "https://stat.kqi.ink/mzh"
     }
 
     var body: some Scene {

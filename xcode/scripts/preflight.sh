@@ -77,13 +77,13 @@ case "$REL_URL" in
 esac
 DBG_URL="$(awk -F'= ' '/^CONFIG_BASE_URL/{gsub(/[ \t;]/,"",$2); print $2; exit}' Config-Debug.xcconfig)"
 case "$DBG_URL" in
-  *192.168.*|*127.0.0.1*) warn "Debug 指向局域网 ${DBG_URL}" "云 Mac / TestFlight 真机拉不到；换成 https://app.kqi.ink/mzh 或把后端公网化" ;;
+  *192.168.*|*127.0.0.1*) warn "Debug 指向局域网 ${DBG_URL}" "云 Mac / TestFlight 真机拉不到；换成 https://stat.kqi.ink/mzh 或把后端公网化" ;;
   *) ok "Debug 后端 ${DBG_URL}" ;;
 esac
 # 已部署到用户自有域名时，真机与云 Mac 都走这个 HTTPS 地址。
-PUB_CODE="$(curl -s -o /dev/null -w '%{http_code}' -m 8 https://app.kqi.ink/mzh/health 2>/dev/null || true)"
+PUB_CODE="$(curl -s -o /dev/null -w '%{http_code}' -m 8 https://stat.kqi.ink/mzh/health 2>/dev/null || true)"
 if [ "$PUB_CODE" = "200" ]; then
-  ok "公网后端 https://app.kqi.ink/mzh/health -> 200"
+  ok "公网后端 https://stat.kqi.ink/mzh/health -> 200"
 else
   warn "公网后端 /mzh/health 返回 ${PUB_CODE:-无响应}" "后端尚未上线；按 deploy/upload.py 部署后再验，本机 8790 联调不受影响"
 fi

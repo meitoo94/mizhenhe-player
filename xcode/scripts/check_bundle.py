@@ -127,11 +127,11 @@ for key in ["INFOPLIST_FILE", "SWIFT_ACTIVE_COMPILE_CONDITIONS: MZH_NO_AD_TRACKI
 
 dbg_cfg = (XCODE / "Config-Debug.xcconfig").read_text(encoding="utf-8")
 rel_cfg = (XCODE / "Config-Release.xcconfig").read_text(encoding="utf-8")
-check("Debug URL 指向已部署公网后端", "https:/$()/app.kqi.ink/mzh" in dbg_cfg,
-      "https://app.kqi.ink/mzh（云 Mac / TestFlight 真机可直接连）")
+check("Debug URL 指向已部署公网后端", "https:/$()/stat.kqi.ink/mzh" in dbg_cfg,
+      "https://stat.kqi.ink/mzh（云 Mac / TestFlight 真机可直接连）")
 check("Release URL 为 HTTPS 且非占位",
-      "https:/$()/app.kqi.ink/mzh" in rel_cfg and "yourdomain.com" not in rel_cfg,
-      "https://app.kqi.ink/mzh")
+      "https:/$()/stat.kqi.ink/mzh" in rel_cfg and "yourdomain.com" not in rel_cfg,
+      "https://stat.kqi.ink/mzh")
 check("Release / Debug 配置域名一致",
       re.search(r"^CONFIG_BASE_URL\s*=\s*(\S+)", rel_cfg, re.M).group(1)
       == re.search(r"^CONFIG_BASE_URL\s*=\s*(\S+)", dbg_cfg, re.M).group(1),

@@ -93,11 +93,11 @@ esac
 case "$DBG_URL" in
   *192.168.*|*10.*|*172.16.*|*127.0.0.1*)
     warn "云 Mac 在机房，访问不到你 Windows 的局域网 192.168.x.x；手机装 TestFlight 后也拉不到配置。"
-    echo "        两种解法：① 正式方案已备好：把 server/app.py 布到已有域名 https://app.kqi.ink/mzh"
+    echo "        两种解法：① 正式方案已备好：把 server/app.py 布到已有域名 https://stat.kqi.ink/mzh"
     echo "           （Windows 上跑 python deploy/upload.py，见《后端部署到 app.kqi.ink 操作手册》）；"
     echo "        ② 临时穿透本机 8790：cloudflared tunnel --url http://localhost:8790"
     echo "           把得到的 https://xxx.trycloudflare.com 填进 Config-Release.xcconfig 的 CONFIG_BASE_URL。"
-    echo "           现在两份 xcconfig 默认已是 https://app.kqi.ink/mzh，不再需要临时穿透。"
+    echo "           现在两份 xcconfig 默认已是 https://stat.kqi.ink/mzh，不再需要临时穿透。"
     echo "        注意：Archive 编译本身不需要连后端，只有手机运行时才需要。" ;;
 esac
 
